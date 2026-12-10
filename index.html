@@ -34,4 +34,121 @@
   #orb .core { width:84px; height:84px; border-radius:50%; background:radial-gradient(circle at 35% 30%, #bff3ff, #19b6ff 55%, #0b4f8a); box-shadow:0 0 40px #19b6ff, 0 0 90px rgba(25,182,255,.5); transition:all .4s; }
   #orb .r { position:absolute; border-radius:50%; border:2px solid rgba(92,211,255,.55); }
   #orb .r1 { width:130px; height:130px; border-style:dashed; animation:spin 9s linear infinite; }
-  #orb .r2 {
+  #orb .r2 { width:175px; height:175px; border-color:rgba(92,211,255,.25); border-top-color:#5cd3ff; animation:spin 4s linear infinite reverse; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  @keyframes breathe { 50% { transform:scale(1.07); } }
+  @keyframes talk { 0%,100% { transform:scale(1); } 25% { transform:scale(1.25); } 50% { transform:scale(.95); } 75% { transform:scale(1.18); } }
+  #orb.idle .core { animation:breathe 3.5s ease-in-out infinite; }
+  #orb.listen .core { background:radial-gradient(circle at 35% 30%, #ffd1e3, #ff4d8d 55%, #7a1038); box-shadow:0 0 45px #ff4d8d, 0 0 100px rgba(255,77,141,.5); animation:breathe 1s ease-in-out infinite; }
+  #orb.think .r1 { animation-duration:1.2s; } #orb.think .r2 { animation-duration:.7s; }
+  #orb.think .core { background:radial-gradient(circle at 35% 30%, #fff3bf, #ffc233 55%, #8a5a0b); box-shadow:0 0 45px #ffc233, 0 0 100px rgba(255,194,51,.5); }
+  #orb.talk .core { animation:talk .6s ease-in-out infinite; }
+</style>
+</head>
+<body>
+<header><h1>JARVIS</h1><button id="gear" title="Ayarlar">⚙️</button></header>
+<div id="settings">
+  <label>Gemini API anahtarı (ücretsiz, aistudio.google.com)</label>
+  <input id="key" type="password" placeholder="AIza...">
+  <label>Model</label>
+  <input id="model" value="gemini-2.5-flash">
+  <button id="save">Kaydet</button>
+</div>
+<div id="orb" class="idle"><div class="r r1"></div><div class="r r2"></div><div class="core"></div></div>
+<div id="log"><div class="m s">Mikrofon tuşuna bas ve konuş. Bir konu söyle, araştırıp özetleyeyim.</div></div>
+<footer>
+  <div id="status"></div>
+  <button id="mic">🎤</button>
+  <div class="row"><label><input type="checkbox" id="auto" checked> Sürekli dinle (Jarvis modu)</label></div>
+  <div id="typed"><input id="txt" placeholder="Ya da yaz..."><button id="send">Gönder</button></div>
+</footer>
+<script>
+const $ = id => document.getElementById(id);
+let KEY = "", MODEL = "gemini-2.5-flash";
+try { KEY = localStorage.getItem("jv_key") || ""; MODEL = localStorage.getItem("jv_model") || MODEL; } catch(e) {}
+$("key").value = KEY; $("model").value = MODEL;
+if (!KEY) $("settings").style.display = "block";
+
+$("gear").onclick = () => { const s = $("settings"); s.style.display = s.style.display === "block" ? "none" : "block"; };
+$("save").onclick = () => {
+  KEY = $("key").value.trim(); MODEL = $("model").value.trim() || "gemini-2.5-flash";
+  try { localStorage.setItem("jv_key", KEY); localStorage.setItem("jv_model", MODEL); } catch(e) {}
+  $("settings").style.display = "none"; say("Ayarlar kaydedildi.", true);
+};
+
+function add(text, cls) {
+  const d = document.createElement("div"); d.className = "m " + cls; d.textContent = text;
+  $("log").appendChild(d); $("log").scrollTop = 1e9; return d;
+}
+function setState(x) { $("orb").className = x; }
+function say(text, silent) { add(text, "s"); }
+
+// ---- Konuşma (ses çıkışı) ----
+function speak(text, done) {
+  const synth = window.speechSynthesis;
+  if (!synth) { done && done(); return; }
+  synth.cancel();
+  const clean = text.replace(/[*#_`>]/g, "").replace(/\[\d+\]/g, "");
+  const u = new SpeechSynthesisUtterance(clean);
+  u.lang = "tr-TR"; u.rate = 1.0;
+  const v = synth.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith("tr"));
+  if (v) u.voice = v;
+  u.onstart = () => setState('talk');
+  u.onend = () => { setState('idle'); done && done(); };
+  u.onerror = () => { setState('idle'); done && done(); };
+  synth.speak(u);
+}
+
+// ---- Dinleme (ses girişi) ----
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, listening = false;
+function listen() {
+  if (!SR) { $("status").textContent = "Bu tarayıcı sesli dinlemeyi desteklemiyor. Chrome kullan."; return; }
+  if (listening) return;
+  window.speechSynthesis && window.speechSynthesis.cancel();
+  rec = new SR(); rec.lang = "tr-TR"; rec.interimResults = false; rec.continuous = false;
+  rec.onstart = () => { listening = true; setState('listen'); $("mic").classList.add("on"); $("status").textContent = "Dinliyorum..."; };
+  rec.onend = () => { listening = false; if ($("orb").className === 'listen') setState('idle'); $("mic").classList.remove("on"); if ($("status").textContent === "Dinliyorum...") $("status").textContent = ""; };
+  rec.onerror = e => { $("status").textContent = e.error === "not-allowed" ? "Mikrofon izni ver." : ""; };
+  rec.onresult = e => { const t = e.results[0][0].transcript; ask(t); };
+  try { rec.start(); } catch(e) {}
+}
+function stopListen() { try { rec && rec.stop(); } catch(e) {} }
+$("mic").onclick = () => { listening ? stopListen() : listen(); };
+
+// ---- Beyin (Gemini + Google Arama) ----
+const history = [];
+const SYSTEM = "Sen Jarvis adında, Türkçe konuşan kişisel bir yapay zeka asistanısın. Cevapların sesli okunacak: kısa, akıcı, doğal cümleler kur; madde işareti, yıldız ve başlık kullanma. Kullanıcı bir konu verirse Google aramasıyla güncel bilgiyi araştır ve en önemli noktaları özetle. Gerekirse kaynakların adını söyle. Uzun özet istenirse biraz daha detaylı anlat.";
+
+async function ask(text) {
+  text = (text || "").trim(); if (!text) return;
+  if (!KEY) { $("settings").style.display = "block"; say("Önce ayarlardan API anahtarını gir."); return; }
+  add(text, "u");
+  history.push({ role: "user", parts: [{ text }] });
+  const wait = add("Araştırıyorum...", "a"); setState('think'); $("status").textContent = "Düşünüyor...";
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(KEY)}`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM }] },
+        contents: history.slice(-20),
+        tools: [{ google_search: {} }]
+      })
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error((j.error && j.error.message) || r.status);
+    const out = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("").trim() || "Cevap alamadım.";
+    history.push({ role: "model", parts: [{ text: out }] });
+    wait.textContent = out; $("log").scrollTop = 1e9; $("status").textContent = "";
+    speak(out, () => { if ($("auto").checked) listen(); });
+  } catch (e) {
+    setState('idle'); wait.textContent = "Hata: " + e.message; $("status").textContent = "";
+    history.pop();
+  }
+}
+$("send").onclick = () => { const v = $("txt").value; $("txt").value = ""; ask(v); };
+$("txt").addEventListener("keydown", e => { if (e.key === "Enter") $("send").click(); });
+if (window.speechSynthesis) window.speechSynthesis.getVoices();
+</script>
+</body>
+</html>
