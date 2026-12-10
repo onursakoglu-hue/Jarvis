@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:#0b1220; color:#e6f1ff; display:flex; flex-direction:column; height:100vh; }
+  header { padding:12px 16px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #1d2b45; }
+  h1 { font-size:20px; margin:0; color:#5cd3ff; letter-spacing:3px; }
+  button { font:inherit; }
+  #gear { background:none; border:none; color:#9bb3d1; font-size:22px; }
+  #log { flex:1; min-height:0; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:10px; }
+  .m { max-width:88%; padding:10px 14px; border-radius:14px; line-height:1.45; white-space:pre-wrap; }
+  .u { align-self:flex-end; background:#1b4b7a; }
+  .a { align-self:flex-start; background:#16233b; }
+  .s { align-self:center; color:#8aa0bf; font-size:14px; }
+  footer { padding:14px; border-top:1px solid #1d2b45; display:flex; flex-direction:column; gap:10px; align-items:center; }
+  #mic { width:84px; height:84px; border-radius:50%; border:none; background:#0e7bb8; color:#fff; font-size:34px; }
+  #mic.on { background:#d6336c; animation:p 1.2s infinite; }
+  @keyframes p { 50% { box-shadow:0 0 0 14px rgba(214,51,108,.25); } }
+  #status { color:#9bb3d1; font-size:14px; min-height:18px; }
+  .row { display:flex; gap:14px; align-items:center; font-size:14px; color:#9bb3d1; }
+  #settings { display:none; padding:14px 16px; background:#101a2e; border-bottom:1px solid #1d2b45; }
+  #settings label { display:block; font-size:13px; margin:8px 0 4px; color:#9bb3d1; }
+  #settings input { width:100%; padding:10px; border-radius:8px; border:1px solid #2a3b5c; background:#0b1220; color:#e6f1ff; }
+  #settings button { margin-top:10px; padding:10px 16px; border-radius:8px; border:none; background:#0e7bb8; color:#fff; }
+  #typed { display:flex; gap:8px; width:100%; }
+  #typed input { flex:1; padding:10px; border-radius:8px; border:1px solid #2a3b5c; background:#0b1220; color:#e6f1ff; }
+  #typed button { padding:10px 14px; border-radius:8px; border:none; background:#16233b; color:#e6f1ff; }
+  #orb { position:relative; height:200px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+  #orb .core { width:84px; height:84px; border-radius:50%; background:radial-gradient(circle at 35% 30%, #bff3ff, #19b6ff 55%, #0b4f8a); box-shadow:0 0 40px #19b6ff, 0 0 90px rgba(25,182,255,.5); transition:all .4s; }
+  #orb .r { position:absolute; border-radius:50%; border:2px solid rgba(92,211,255,.55); }
+  #orb .r1 { width:130px; height:130px; border-style:dashed; animation:spin 9s linear infinite; }
+  #orb .r2 {
