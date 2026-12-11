@@ -1,0 +1,157 @@
+const $ = id => document.getElementById(id);
+let KEY = "", MODEL = "gemini-3.1-flash-lite";
+let OZET = null, ozetToken = 0;
+try { KEY = localStorage.getItem("jv_key") || ""; MODEL = localStorage.getItem("jv_model") || MODEL; const u = localStorage.getItem("jv_ozurl"); if (u) $("ozurl").value = u; } catch(e) {}
+$("key").value = KEY; $("model").value = MODEL;
+if (!KEY) $("settings").style.display = "block";
+
+$("gear").onclick = () => { const s = $("settings"); s.style.display = s.style.display === "block" ? "none" : "block"; };
+$("save").onclick = () => {
+  KEY = $("key").value.trim(); MODEL = $("model").value.trim() || "gemini-3.1-flash-lite";
+  try { localStorage.setItem("jv_key", KEY); localStorage.setItem("jv_model", MODEL); localStorage.setItem("jv_ozurl", $("ozurl").value.trim()); } catch(e) {}
+  loadOzet();
+  $("settings").style.display = "none"; say("Ayarlar kaydedildi.", true);
+};
+
+function add(text, cls) {
+  const d = document.createElement("div"); d.className = "m " + cls; d.textContent = text;
+  $("log").appendChild(d); $("log").scrollTop = 1e9; return d;
+}
+function setState(x) { $("orb").className = x; }
+function say(text, silent) { add(text, "s"); }
+
+// ---- Konuşma (ses çıkışı) ----
+function speak(text, done) {
+  const synth = window.speechSynthesis;
+  if (!synth) { done && done(); return; }
+  ozetToken++;
+  synth.cancel();
+  const clean = text.replace(/[*#_`>]/g, "").replace(/\[\d+\]/g, "");
+  const u = new SpeechSynthesisUtterance(clean);
+  u.lang = "tr-TR"; u.rate = 1.0;
+  const v = synth.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith("tr"));
+  if (v) u.voice = v;
+  u.onstart = () => setState('talk');
+  u.onend = () => { setState('idle'); done && done(); };
+  u.onerror = () => { setState('idle'); done && done(); };
+  synth.speak(u);
+}
+
+// ---- Dinleme (ses girişi) ----
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, listening = false;
+function listen() {
+  if (!SR) { $("status").textContent = "Bu tarayıcı sesli dinlemeyi desteklemiyor. Chrome kullan."; return; }
+  if (listening) return;
+  ozetToken++; window.speechSynthesis && window.speechSynthesis.cancel();
+  rec = new SR(); rec.lang = "tr-TR"; rec.interimResults = false; rec.continuous = false;
+  rec.onstart = () => { listening = true; setState('listen'); $("mic").classList.add("on"); $("status").textContent = "Dinliyorum..."; };
+  rec.onend = () => { listening = false; if ($("orb").className === 'listen') setState('idle'); $("mic").classList.remove("on"); if ($("status").textContent === "Dinliyorum...") $("status").textContent = ""; };
+  rec.onerror = e => { $("status").textContent = e.error === "not-allowed" ? "Mikrofon izni ver." : ""; };
+  rec.onresult = e => { const t = e.results[0][0].transcript; ask(t); };
+  try { rec.start(); } catch(e) {}
+}
+function stopListen() { try { rec && rec.stop(); } catch(e) {} }
+$("mic").onclick = () => { listening ? stopListen() : listen(); };
+
+// ---- Beyin (Gemini + Google Arama) ----
+const history = [];
+const SYSTEM = "Sen Jarvis adında, Türkçe konuşan kişisel bir yapay zeka asistanısın. Cevapların sesli okunacak: kısa, akıcı, doğal cümleler kur; madde işareti, yıldız ve başlık kullanma. Kullanıcı bir konu verirse Google aramasıyla güncel bilgiyi araştır ve en önemli noktaları özetle. Gerekirse kaynakların adını söyle. Uzun özet istenirse biraz daha detaylı anlat.";
+
+async function gemini(useSearch) {
+  const body = {
+    systemInstruction: { parts: [{ text: SYSTEM + (OZET ? "\n\nKullanıcının bugünkü haber özeti (sorarsa buna dayan):\n" + ozetMetni().slice(0, 15000) : "") }] },
+    contents: history.slice(-20)
+  };
+  if (useSearch) body.tools = [{ google_search: {} }];
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(KEY)}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+  });
+  const j = await r.json();
+  if (!r.ok) { const e = new Error((j.error && j.error.message) || r.status); e.code = r.status; throw e; }
+  return j;
+}
+
+async function ask(text) {
+  text = (text || "").trim(); if (!text) return;
+  if (OZET && /özet.*(oku|dinle|anlat)|(oku|dinle|anlat).*özet|günün özeti|bugünkü özet/.test(text.toLocaleLowerCase("tr"))) { add(text, "u"); readOzet(); return; }
+  if (!KEY) { $("settings").style.display = "block"; say("Önce ayarlardan API anahtarını gir."); return; }
+  add(text, "u");
+  history.push({ role: "user", parts: [{ text }] });
+  const wait = add("Araştırıyorum...", "a"); setState('think'); $("status").textContent = "Düşünüyor...";
+  try {
+    let j;
+    try { j = await gemini(true); }
+    catch (e) {
+      if ([400, 403, 429].includes(e.code)) { j = await gemini(false); say("İnternet araması şu an kullanılamadı, aramasız cevapladım."); }
+      else throw e;
+    }
+    const out = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("").trim() || "Cevap alamadım.";
+    history.push({ role: "model", parts: [{ text: out }] });
+    wait.textContent = out; $("log").scrollTop = 1e9; $("status").textContent = "";
+    speak(out, () => { if ($("auto").checked) listen(); });
+  } catch (e) {
+    setState('idle'); wait.textContent = "Hata: " + e.message; $("status").textContent = "";
+    history.pop();
+  }
+}
+// ---- Günlük özet ----
+function ozetMetni() {
+  if (!OZET || !OZET.bolumler) return "";
+  return OZET.bolumler.map(b => b.baslik + ". " + b.ozet).join("\n\n");
+}
+function parcala(t) {
+  const out = [];
+  t.split(/\n+/).forEach(line => {
+    let cur = "";
+    line.split(/(?<=[.!?])\s+/).forEach(s => {
+      if (cur && (cur + " " + s).length > 220) { out.push(cur); cur = s; }
+      else cur = cur ? cur + " " + s : s;
+    });
+    if (cur.trim()) out.push(cur);
+  });
+  return out;
+}
+function readOzet() {
+  const synth = window.speechSynthesis;
+  if (!synth || !OZET) return;
+  stopListen();
+  const my = ++ozetToken;
+  synth.cancel();
+  const parts = parcala("İşte günün özeti. " + ozetMetni());
+  const v = synth.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith("tr"));
+  let i = 0;
+  const next = () => {
+    if (my !== ozetToken) return;
+    if (i >= parts.length) { setState("idle"); return; }
+    const u = new SpeechSynthesisUtterance(parts[i++].replace(/[*#_`>]/g, ""));
+    u.lang = "tr-TR"; if (v) u.voice = v;
+    u.onstart = () => { if (my === ozetToken) setState("talk"); };
+    u.onend = next; u.onerror = next;
+    synth.speak(u);
+  };
+  next();
+}
+function stopOzet() { ozetToken++; window.speechSynthesis && window.speechSynthesis.cancel(); setState("idle"); }
+async function loadOzet() {
+  const url = $("ozurl").value.trim(); if (!url) return;
+  try {
+    const r = await fetch(url + (url.includes("?") ? "&" : "?") + "t=" + Date.now());
+    if (!r.ok) throw new Error(r.status);
+    OZET = await r.json();
+    $("oztxt").textContent = "📰 Günün özeti hazır (" + (OZET.tarih || "") + ")";
+    $("ozplay").style.display = "";
+  } catch (e) {
+    OZET = null;
+    $("oztxt").textContent = "Günlük özet okunamadı (" + e.message + ")";
+    $("ozplay").style.display = "none";
+  }
+  $("ozet").style.display = "flex";
+}
+$("ozplay").onclick = readOzet;
+$("ozstop").onclick = stopOzet;
+
+$("send").onclick = () => { const v = $("txt").value; $("txt").value = ""; ask(v); };
+$("txt").addEventListener("keydown", e => { if (e.key === "Enter") $("send").click(); });
+if (window.speechSynthesis) window.speechSynthesis.getVoices();
+loadOzet();
