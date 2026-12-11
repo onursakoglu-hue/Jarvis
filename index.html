@@ -56,9 +56,9 @@
 <header><h1>JARVIS</h1><button id="gear" title="Ayarlar">⚙️</button></header>
 <div id="settings">
   <label>Gemini API anahtarı (ücretsiz, aistudio.google.com)</label>
-  <input id="key" type="password" placeholder="AIza...">
+  <input id="key" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" style="-webkit-text-security:disc" placeholder="AIza...">
   <label>Model</label>
-  <input id="model" value="gemini-2.5-flash">
+  <input id="model" value="gemini-3.1-flash-lite">
   <label>Günlük özet adresi</label>
   <input id="ozurl" value="https://raw.githubusercontent.com/onursakoglu-hue/gunluk-ozet-/main/ozet.json">
   <button id="save">Kaydet</button>
@@ -74,7 +74,7 @@
 </footer>
 <script>
 const $ = id => document.getElementById(id);
-let KEY = "", MODEL = "gemini-2.5-flash";
+let KEY = "", MODEL = "gemini-3.1-flash-lite";
 let OZET = null, ozetToken = 0;
 try { KEY = localStorage.getItem("jv_key") || ""; MODEL = localStorage.getItem("jv_model") || MODEL; const u = localStorage.getItem("jv_ozurl"); if (u) $("ozurl").value = u; } catch(e) {}
 $("key").value = KEY; $("model").value = MODEL;
@@ -82,7 +82,7 @@ if (!KEY) $("settings").style.display = "block";
 
 $("gear").onclick = () => { const s = $("settings"); s.style.display = s.style.display === "block" ? "none" : "block"; };
 $("save").onclick = () => {
-  KEY = $("key").value.trim(); MODEL = $("model").value.trim() || "gemini-2.5-flash";
+  KEY = $("key").value.trim(); MODEL = $("model").value.trim() || "gemini-3.1-flash-lite";
   try { localStorage.setItem("jv_key", KEY); localStorage.setItem("jv_model", MODEL); localStorage.setItem("jv_ozurl", $("ozurl").value.trim()); } catch(e) {}
   loadOzet();
   $("settings").style.display = "none"; say("Ayarlar kaydedildi.", true);
@@ -133,6 +133,20 @@ $("mic").onclick = () => { listening ? stopListen() : listen(); };
 const history = [];
 const SYSTEM = "Sen Jarvis adında, Türkçe konuşan kişisel bir yapay zeka asistanısın. Cevapların sesli okunacak: kısa, akıcı, doğal cümleler kur; madde işareti, yıldız ve başlık kullanma. Kullanıcı bir konu verirse Google aramasıyla güncel bilgiyi araştır ve en önemli noktaları özetle. Gerekirse kaynakların adını söyle. Uzun özet istenirse biraz daha detaylı anlat.";
 
+async function gemini(useSearch) {
+  const body = {
+    systemInstruction: { parts: [{ text: SYSTEM + (OZET ? "\n\nKullanıcının bugünkü haber özeti (sorarsa buna dayan):\n" + ozetMetni().slice(0, 15000) : "") }] },
+    contents: history.slice(-20)
+  };
+  if (useSearch) body.tools = [{ google_search: {} }];
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(KEY)}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+  });
+  const j = await r.json();
+  if (!r.ok) { const e = new Error((j.error && j.error.message) || r.status); e.code = r.status; throw e; }
+  return j;
+}
+
 async function ask(text) {
   text = (text || "").trim(); if (!text) return;
   if (OZET && /özet.*(oku|dinle|anlat)|(oku|dinle|anlat).*özet|günün özeti|bugünkü özet/.test(text.toLocaleLowerCase("tr"))) { add(text, "u"); readOzet(); return; }
@@ -141,16 +155,12 @@ async function ask(text) {
   history.push({ role: "user", parts: [{ text }] });
   const wait = add("Araştırıyorum...", "a"); setState('think'); $("status").textContent = "Düşünüyor...";
   try {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(KEY)}`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM + (OZET ? "\n\nKullanıcının bugünkü haber özeti (sorarsa buna dayan):\n" + ozetMetni().slice(0, 15000) : "") }] },
-        contents: history.slice(-20),
-        tools: [{ google_search: {} }]
-      })
-    });
-    const j = await r.json();
-    if (!r.ok) throw new Error((j.error && j.error.message) || r.status);
+    let j;
+    try { j = await gemini(true); }
+    catch (e) {
+      if ([400, 403, 429].includes(e.code)) { j = await gemini(false); say("İnternet araması şu an kullanılamadı, aramasız cevapladım."); }
+      else throw e;
+    }
     const out = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("").trim() || "Cevap alamadım.";
     history.push({ role: "model", parts: [{ text: out }] });
     wait.textContent = out; $("log").scrollTop = 1e9; $("status").textContent = "";
@@ -178,48 +188,4 @@ function parcala(t) {
   return out;
 }
 function readOzet() {
-  const synth = window.speechSynthesis;
-  if (!synth || !OZET) return;
-  stopListen();
-  const my = ++ozetToken;
-  synth.cancel();
-  const parts = parcala("İşte günün özeti. " + ozetMetni());
-  const v = synth.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith("tr"));
-  let i = 0;
-  const next = () => {
-    if (my !== ozetToken) return;
-    if (i >= parts.length) { setState("idle"); return; }
-    const u = new SpeechSynthesisUtterance(parts[i++].replace(/[*#_`>]/g, ""));
-    u.lang = "tr-TR"; if (v) u.voice = v;
-    u.onstart = () => { if (my === ozetToken) setState("talk"); };
-    u.onend = next; u.onerror = next;
-    synth.speak(u);
-  };
-  next();
-}
-function stopOzet() { ozetToken++; window.speechSynthesis && window.speechSynthesis.cancel(); setState("idle"); }
-async function loadOzet() {
-  const url = $("ozurl").value.trim(); if (!url) return;
-  try {
-    const r = await fetch(url + (url.includes("?") ? "&" : "?") + "t=" + Date.now());
-    if (!r.ok) throw new Error(r.status);
-    OZET = await r.json();
-    $("oztxt").textContent = "📰 Günün özeti hazır (" + (OZET.tarih || "") + ")";
-    $("ozplay").style.display = "";
-  } catch (e) {
-    OZET = null;
-    $("oztxt").textContent = "Günlük özet okunamadı (" + e.message + ")";
-    $("ozplay").style.display = "none";
-  }
-  $("ozet").style.display = "flex";
-}
-$("ozplay").onclick = readOzet;
-$("ozstop").onclick = stopOzet;
-
-$("send").onclick = () => { const v = $("txt").value; $("txt").value = ""; ask(v); };
-$("txt").addEventListener("keydown", e => { if (e.key === "Enter") $("send").click(); });
-if (window.speechSynthesis) window.speechSynthesis.getVoices();
-loadOzet();
-</script>
-</body>
-</html>
+  const synth = window.speechSynthesis
