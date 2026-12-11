@@ -189,3 +189,43 @@ function parcala(t) {
 }
 function readOzet() {
   const synth = window.speechSynthesis
+    if (!synth || !OZET) return;
+  stopListen();
+  const my = ++ozetToken;
+  synth.cancel();
+  const parts = parcala("İşte günün özeti. " + ozetMetni());
+  const v = synth.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith("tr"));
+  let i = 0;
+  const next = () => {
+    if (my !== ozetToken) return;
+    if (i >= parts.length) { setState("idle"); return; }
+    const u = new SpeechSynthesisUtterance(parts[i++].replace(/[*#_`>]/g, ""));
+    u.lang = "tr-TR"; if (v) u.voice = v;
+    u.onstart = () => { if (my === ozetToken) setState("talk"); };
+    u.onend = next; u.onerror = next;
+    synth.speak(u);
+  };
+  next();
+}
+function stopOzet() { ozetToken++; window.speechSynthesis && window.speechSynthesis.cancel(); setState("idle"); }
+async function loadOzet() {
+  const url = $("ozurl").value.trim(); if (!url) return;
+  try {
+    const r = await fetch(url + (url.includes("?") ? "&" : "?") + "t=" + Date.now());
+    if (!r.ok) throw new Error(r.status);
+    OZET = await r.json();
+    $("oztxt").textContent =
+$("ozplay").style.display = "none";
+  }
+  $("ozet").style.display = "flex";
+}
+$("ozplay").onclick = readOzet;
+$("ozstop").onclick = stopOzet;
+
+$("send").onclick = () => { const v = $("txt").value; $("txt").value = ""; ask(v); };
+$("txt").addEventListener("keydown", e => { if (e.key === "Enter") $("send").click(); });
+if (window.speechSynthesis) window.speechSynthesis.getVoices();
+loadOzet();
+</script>
+</body>
+</html>
