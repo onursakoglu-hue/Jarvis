@@ -188,8 +188,8 @@ function parcala(t) {
   return out;
 }
 function readOzet() {
-  const synth = window.speechSynthesis
-    if (!synth || !OZET) return;
+  const synth = window.speechSynthesis;
+  if (!synth || !OZET) return;
   stopListen();
   const my = ++ozetToken;
   synth.cancel();
@@ -214,8 +214,12 @@ async function loadOzet() {
     const r = await fetch(url + (url.includes("?") ? "&" : "?") + "t=" + Date.now());
     if (!r.ok) throw new Error(r.status);
     OZET = await r.json();
-    $("oztxt").textContent =
-$("ozplay").style.display = "none";
+    $("oztxt").textContent = "📰 Günün özeti hazır (" + (OZET.tarih || "") + ")";
+    $("ozplay").style.display = "";
+  } catch (e) {
+    OZET = null;
+    $("oztxt").textContent = "Günlük özet okunamadı (" + e.message + ")";
+    $("ozplay").style.display = "none";
   }
   $("ozet").style.display = "flex";
 }
