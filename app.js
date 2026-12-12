@@ -193,3 +193,7 @@ if (window.speechSynthesis) window.speechSynthesis.getVoices();
 if (MSGS.length) { add("— önceki konuşmalarımız —", "s"); MSGS.slice(-10).forEach(m => add(m.t, m.r === "user" ? "u" : "a")); }
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 loadOzet();
+let KISILIK = "";
+fetch("kisilik.txt?t=" + Date.now()).then(r => r.ok ? r.text() : "").then(t => { KISILIK = t.trim(); }).catch(() => {});
+const _hm = hafizaMetni;
+hafizaMetni = () => (KISILIK ? "\n\n" + KISILIK : "") + _hm();
