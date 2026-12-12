@@ -55,12 +55,41 @@ function stopListen() { try { rec && rec.stop(); } catch(e) {} }
 $("mic").onclick = () => { listening ? stopListen() : listen(); };
 
 // ---- Beyin (Gemini + Google Arama) ----
-const history = [];
-const SYSTEM = "Sen Jarvis adında, Türkçe konuşan kişisel bir yapay zeka asistanısın. Cevapların sesli okunacak: kısa, akıcı, doğal cümleler kur; madde işareti, yıldız ve başlık kullanma. Kullanıcı bir konu verirse Google aramasıyla güncel bilgiyi araştır ve en önemli noktaları özetle. Gerekirse kaynakların adını söyle. Uzun özet istenirse biraz daha detaylı anlat.";
+// ---- Hafıza (bu cihazda kalıcı) ----
+let MSGS = [], NOTES = [];
+try { MSGS = JSON.parse(localStorage.getItem("br_msgs") || "[]"); NOTES = JSON.parse(localStorage.getItem("br_notes") || "[]"); } catch(e) {}
+function saveMem() {
+  try { localStorage.setItem("br_msgs", JSON.stringify(MSGS.slice(-2000))); localStorage.setItem("br_notes", JSON.stringify(NOTES)); } catch(e) {}
+}
+function remember(role, text) {
+  MSGS.push({ r: role, t: text.slice(0, 1500), d: new Date().toLocaleDateString("tr-TR") });
+  saveMem();
+}
+function hafizaMetni() {
+  let s = "";
+  if (NOTES.length) s += "\n\nKullanıcının kalıcı notları (asla unutma):\n- " + NOTES.join("\n- ");
+  const us = MSGS.filter(m => m.r === "user").map(m => m.d + ": " + m.t);
+  let past = "", i = us.length;
+  while (i > 0 && past.length < 12000) { i--; past = us[i] + "\n" + past; }
+  if (past) s += "\n\nKullanıcının önceki konuşmalarda söyledikleri (eskiden yeniye, hepsini hatırla):\n" + past;
+  return s;
+}
+function baslangicGecmisi() {
+  const h = [];
+  MSGS.slice(-20).forEach(m => {
+    const last = h[h.length - 1];
+    if (last && last.role === m.r) last.parts[0].text += "\n" + m.t;
+    else h.push({ role: m.r, parts: [{ text: m.t }] });
+  });
+  while (h.length && h[0].role !== "user") h.shift();
+  return h;
+}
+const history = baslangicGecmisi();
+const SYSTEM = "Sen Börü adında, Türkçe konuşan kişisel bir yapay zeka asistanısın. Kullanıcının söylediği hiçbir şeyi unutma, aşağıdaki notlara ve önceki konuşmalara dayan. Cevapların sesli okunacak: kısa, akıcı, doğal cümleler kur; madde işareti, yıldız ve başlık kullanma. Kullanıcı bir konu verirse Google aramasıyla güncel bilgiyi araştır ve en önemli noktaları özetle. Gerekirse kaynakların adını söyle. Uzun özet istenirse biraz daha detaylı anlat.";
 
 async function gemini(useSearch) {
   const body = {
-    systemInstruction: { parts: [{ text: SYSTEM + (OZET ? "\n\nKullanıcının bugünkü haber özeti (sorarsa buna dayan):\n" + ozetMetni().slice(0, 15000) : "") }] },
+    systemInstruction: { parts: [{ text: SYSTEM + hafizaMetni() + (OZET ? "\n\nKullanıcının bugünkü haber özeti (sorarsa buna dayan):\n" + ozetMetni().slice(0, 15000) : "") }] },
     contents: history.slice(-20)
   };
   if (useSearch) body.tools = [{ google_search: {} }];
@@ -74,10 +103,18 @@ async function gemini(useSearch) {
 
 async function ask(text) {
   text = (text || "").trim(); if (!text) return;
+  const tl = text.toLocaleLowerCase("tr");
+  const mm = tl.match(/^(hatırla|unutma|aklında tut|not al)\s*[:,-]?\s*(.+)/);
+  const sayDone = o => { add(o, "a"); remember("model", o); speak(o, () => { if ($("auto").checked) listen(); }); };
+  if (mm) { const note = text.slice(text.length - mm[2].length); NOTES.push(note); saveMem(); add(text, "u"); remember("user", text); sayDone("Tamam, aklımda: " + note); return; }
+  if (/^(hafızayı|notlarımı) (göster|oku|say)|^notlarım/.test(tl)) { add(text, "u"); sayDone(NOTES.length ? "Notların: " + NOTES.map((n, i) => (i + 1) + ". " + n).join(". ") : "Henüz kayıtlı notun yok."); return; }
+  if (/^hafızayı (temizle|sil)/.test(tl)) { add(text, "u"); if (confirm("Börü'nün tüm hafızası silinsin mi?")) { MSGS = []; NOTES = []; history.length = 0; saveMem(); say("Hafıza temizlendi."); } return; }
   if (OZET && /özet.*(oku|dinle|anlat)|(oku|dinle|anlat).*özet|günün özeti|bugünkü özet/.test(text.toLocaleLowerCase("tr"))) { add(text, "u"); readOzet(); return; }
   if (!KEY) { $("settings").style.display = "block"; say("Önce ayarlardan API anahtarını gir."); return; }
-  add(text, "u");
-  history.push({ role: "user", parts: [{ text }] });
+  add(text, "u"); remember("user", text);
+  const lastH = history[history.length - 1];
+  if (lastH && lastH.role === "user") lastH.parts[0].text += "\n" + text;
+  else history.push({ role: "user", parts: [{ text }] });
   const wait = add("Araştırıyorum...", "a"); setState('think'); $("status").textContent = "Düşünüyor...";
   try {
     let j;
@@ -87,12 +124,11 @@ async function ask(text) {
       else throw e;
     }
     const out = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("").trim() || "Cevap alamadım.";
-    history.push({ role: "model", parts: [{ text: out }] });
+    history.push({ role: "model", parts: [{ text: out }] }); remember("model", out);
     wait.textContent = out; $("log").scrollTop = 1e9; $("status").textContent = "";
     speak(out, () => { if ($("auto").checked) listen(); });
   } catch (e) {
     setState('idle'); wait.textContent = "Hata: " + e.message; $("status").textContent = "";
-    history.pop();
   }
 }
 // ---- Günlük özet ----
@@ -154,4 +190,6 @@ $("ozstop").onclick = stopOzet;
 $("send").onclick = () => { const v = $("txt").value; $("txt").value = ""; ask(v); };
 $("txt").addEventListener("keydown", e => { if (e.key === "Enter") $("send").click(); });
 if (window.speechSynthesis) window.speechSynthesis.getVoices();
+if (MSGS.length) { add("— önceki konuşmalarımız —", "s"); MSGS.slice(-10).forEach(m => add(m.t, m.r === "user" ? "u" : "a")); }
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 loadOzet();
