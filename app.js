@@ -258,3 +258,15 @@ async function geriYukle() {
   } catch (e) {}
 }
 geriYukle();
+// ---- Gece öğrenme notları ----
+let OGRENILEN = "";
+async function ogrenilenYukle() {
+  const a = ghAyar(); if (!a) return;
+  try {
+    const r = await fetch(`https://api.github.com/repos/${a.r}/contents/hafiza/ogrenilenler.md?t=` + Date.now(), { headers: { "Authorization": "Bearer " + a.t, "Accept": "application/vnd.github.raw+json" } });
+    if (r.ok) OGRENILEN = (await r.text()).slice(0, 6000);
+  } catch (e) {}
+}
+ogrenilenYukle();
+const _hm2 = hafizaMetni;
+hafizaMetni = () => (OGRENILEN ? "\n\nBörü'nün gece öğrenme notları (kullanıcıyı tanıma ve gelişim planı):\n" + OGRENILEN : "") + _hm2();
