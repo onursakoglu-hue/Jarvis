@@ -197,3 +197,64 @@ let KISILIK = "";
 fetch("kisilik.txt?t=" + Date.now()).then(r => r.ok ? r.text() : "").then(t => { KISILIK = t.trim(); }).catch(() => {});
 const _hm = hafizaMetni;
 hafizaMetni = () => (KISILIK ? "\n\n" + KISILIK : "") + _hm();
+// ---- Yedek (özel GitHub reposuna) ----
+const YEDEK_YOL = "hafiza/boru-hafizasi.json";
+let yedekZaman = null, yedekte = false;
+function yedekAlan(id, etiket, ph, gizli) {
+  const l = document.createElement("label"); l.textContent = etiket;
+  const i = document.createElement("input"); i.id = id; i.type = "text"; i.placeholder = ph;
+  i.autocomplete = "off"; i.spellcheck = false; i.autocapitalize = "off";
+  if (gizli) i.style.webkitTextSecurity = "disc";
+  try { i.value = localStorage.getItem("br_" + id) || ""; } catch (e) {}
+  $("save").before(l, i);
+}
+yedekAlan("ghtoken", "GitHub yedek anahtarı (github_pat_...)", "github_pat_...", true);
+yedekAlan("ghrepo", "Yedek repo (kullanıcı/repo)", "onursakoglu-hue/boru-hafiza", false);
+function ghAyar() {
+  let t = "", r = "";
+  try { t = localStorage.getItem("br_ghtoken") || ""; r = localStorage.getItem("br_ghrepo") || ""; } catch (e) {}
+  return t && r ? { t, r } : null;
+}
+function ghIstek(yontem, govde, ham) {
+  const a = ghAyar();
+  return fetch(`https://api.github.com/repos/${a.r}/contents/${YEDEK_YOL}` + (yontem === "GET" ? "?t=" + Date.now() : ""), {
+    method: yontem,
+    headers: { "Authorization": "Bearer " + a.t, "Accept": ham ? "application/vnd.github.raw+json" : "application/vnd.github+json" },
+    body: govde ? JSON.stringify(govde) : undefined
+  });
+}
+async function yedekle(goster) {
+  if (!ghAyar() || yedekte) return;
+  yedekte = true;
+  try {
+    const g = await ghIstek("GET");
+    let sha;
+    if (g.ok) sha = (await g.json()).sha;
+    else if (g.status !== 404) throw new Error("GitHub " + g.status);
+    const veri = JSON.stringify({ guncelleme: new Date().toISOString(), notlar: NOTES, mesajlar: MSGS });
+    const p = await ghIstek("PUT", { message: "Börü hafıza yedeği", content: btoa(unescape(encodeURIComponent(veri))), sha });
+    if (!p.ok) throw new Error("GitHub " + p.status);
+    if (goster) say("Hafıza yedeklendi.");
+  } catch (e) { if (goster) say("Yedekleme hatası: " + e.message); }
+  yedekte = false;
+}
+$("save").addEventListener("click", () => {
+  try { localStorage.setItem("br_ghtoken", $("ghtoken").value.trim()); localStorage.setItem("br_ghrepo", $("ghrepo").value.trim()); } catch (e) {}
+  yedekle(true);
+});
+const _sm = saveMem;
+saveMem = () => { _sm(); clearTimeout(yedekZaman); yedekZaman = setTimeout(() => { yedekZaman = null; yedekle(false); }, 60000); };
+document.addEventListener("visibilitychange", () => { if (document.hidden && yedekZaman) { clearTimeout(yedekZaman); yedekZaman = null; yedekle(false); } });
+async function geriYukle() {
+  if (!ghAyar() || MSGS.length || NOTES.length) return;
+  try {
+    const r = await ghIstek("GET", null, true);
+    if (!r.ok) return;
+    const d = await r.json();
+    MSGS = d.mesajlar || []; NOTES = d.notlar || [];
+    _sm();
+    history.length = 0; baslangicGecmisi().forEach(x => history.push(x));
+    say("Hafızan yedekten geri yüklendi.");
+  } catch (e) {}
+}
+geriYukle();
