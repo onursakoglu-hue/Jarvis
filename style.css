@@ -40,3 +40,4 @@
   #ozet span { flex:1; }
   #ozet button { padding:8px 12px; border-radius:8px; border:none; background:#0e7bb8; color:#fff; }
   #ozet button#ozstop { background:#16233b; }
+.row { flex-wrap: wrap; justify-content: center; }
