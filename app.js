@@ -270,6 +270,7 @@ async function ogrenilenYukle() {
 ogrenilenYukle();
 const _hm2 = hafizaMetni;
 hafizaMetni = () => (OGRENILEN ? "\n\nBörü'nün gece öğrenme notları (kullanıcıyı tanıma ve gelişim planı):\n" + OGRENILEN : "") + _hm2();
+/*
 // ---- Muhalefet ve farklı sesler ----
 const SES_AYAR = { sokrates: [0.85, 0.92], tesla: [1.15, 1.08], gazali: [0.75, 0.88], fatih: [0.65, 0.95], muhalif: [1.35, 1.05], platon: [0.95, 0.9], "iskender": [0.8, 1.1], "atatürk": [0.7, 0.95] };
 const MUHALIF_SATIRI = "Muhalif | gemini-3.1-flash-lite | Konseyin şüpheci muhalefetidir: kullanıcının fikrine ve diğer üyelerin görüşlerine itiraz eder, riskleri, zayıf noktaları ve karşı kanıtları gösterir. İtirazını dürüstçe ve gerçek bilgiyle yapar, sırf karşı çıkmak için bilgi uydurmaz.";
@@ -372,3 +373,4 @@ konsey = async function (soru, u) {
     sirayla(liste, () => { if ($("auto").checked) listen(); });
   } catch (e) { setState("idle"); $("status").textContent = ""; sonuc.textContent = "Börü değerlendiremedi (" + e.message + ")"; }
 };
+/*
