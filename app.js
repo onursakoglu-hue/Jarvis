@@ -110,6 +110,18 @@ async function ask(text) {
   if (/^(hafızayı|notlarımı) (göster|oku|say)|^notlarım/.test(tl)) { add(text, "u"); sayDone(NOTES.length ? "Notların: " + NOTES.map((n, i) => (i + 1) + ". " + n).join(". ") : "Henüz kayıtlı notun yok."); return; }
   if (/^hafızayı (temizle|sil)/.test(tl)) { add(text, "u"); if (confirm("Börü'nün tüm hafızası silinsin mi?")) { MSGS = []; NOTES = []; history.length = 0; saveMem(); say("Hafıza temizlendi."); } return; }
   if (OZET && /özet.*(oku|dinle|anlat)|(oku|dinle|anlat).*özet|günün özeti|bugünkü özet/.test(text.toLocaleLowerCase("tr"))) { add(text, "u"); readOzet(); return; }
+    const openM = tl.match(/^(.+?)\s+(?:uygulamasını\s+)?(?:aç|başlat)$/);
+  if (openM && window.BoruAndroid && typeof window.BoruAndroid.openApp === "function") {
+    let target = openM[1].replace(/['’]?(?:yi|yı|yu|yü|i|ı|u|ü)$/i, "").trim();
+    if (/^(maillerim|mail|eposta|e-posta)$/.test(target)) target = "gmail";
+    const res = window.BoruAndroid.openApp(target);
+    if (res && res.startsWith("OK:")) {
+      add(text, "u");
+      sayDone(res.slice(3) + " açılıyor.");
+      return;
+    }
+  }
+
   if (!KEY) { $("settings").style.display = "block"; say("Önce ayarlardan API anahtarını gir."); return; }
   add(text, "u"); remember("user", text);
   const lastH = history[history.length - 1];
