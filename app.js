@@ -373,4 +373,4 @@ konsey = async function (soru, u) {
     sirayla(liste, () => { if ($("auto").checked) listen(); });
   } catch (e) { setState("idle"); $("status").textContent = ""; sonuc.textContent = "Börü değerlendiremedi (" + e.message + ")"; }
 };
-/*
+*/
