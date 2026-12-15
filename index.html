@@ -29,6 +29,11 @@
   <div class="row"><label><input type="checkbox" id="auto" checked> Sürekli dinle (Börü modu)</label></div>
   <div id="typed"><input id="txt" placeholder="Ya da yaz..."><button id="send">Gönder</button></div>
 </footer>
+  <script>
+function hataGoster(m){var d=document.createElement("div");d.style.cssText="position:fixed;top:0;left:0;right:0;background:#7a1020;color:#fff;font:12px monospace;padding:6px;z-index:9999;white-space:pre-wrap";d.textContent="HATA: "+m;document.body.appendChild(d);}
+window.onerror=function(m,s,l){hataGoster(m+" (satır "+l+")");};
+window.addEventListener("unhandledrejection",function(e){hataGoster(String(e.reason&&e.reason.message||e.reason));});
+  </script>
 <script src="app.js?v=20"></script>
 </body>
 </html>
