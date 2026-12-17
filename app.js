@@ -22,20 +22,94 @@ function say(text, silent) { add(text, "s"); }
 
 // ---- Konuşma (ses çıkışı) ----
 function speak(text, done) {
-  const synth = window.speechSynthesis;
-  if (!synth) { done && done(); return; }
   ozetToken++;
+
+  const clean = text
+    .replace(/[*_#>`]/g, "")
+    .replace(/\[\d+\]/g, "");
+
+  // Android uygulamasında yerel Türkçe ses motoru
+  if (window.BoruTTS && typeof window.BoruTTS.speak === "function") {
+    window.boruAndroidSpeechDone = () => {
+      setState("idle");
+      if (done) done();
+    };
+
+    setState("talk");
+    window.BoruTTS.speak(clean);
+    return;
+  }
+
+  // Normal tarayıcıda mevcut ses sistemi
+  const synth = window.speechSynthesis;
+  if (!synth) {
+    setState("idle");
+    if (done) done();
+    return;
+  }
+
   synth.cancel();
-  const clean = text.replace(/[*#_`>]/g, "").replace(/\[\d+\]/g, "");
+
   const u = new SpeechSynthesisUtterance(clean);
-  u.lang = "tr-TR"; u.rate = 1.0;
-  const v = synth.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith("tr"));
+  u.lang = "tr-TR";
+  u.rate = 1.0;
+
+  const v = synth.getVoices().find(
+    v => v.lang && v.lang.toLowerCase().startsWith("tr")
+  );
+
   if (v) u.voice = v;
-  u.onstart = () => setState('talk');
-  u.onend = () => { setState('idle'); done && done(); };
-  u.onerror = () => { setState('idle'); done && done(); };
+
+  u.onstart = () => setState("talk");
+  u.onend = () => {
+    setState("idle");
+    if (done) done();
+  };
+  u.onerror = () => {
+    setState("idle");
+    if (done) done();
+  };
+
   synth.speak(u);
 }
+
+    window.BoruTTS.speak(clean);
+    return;
+  }
+
+  // Normal tarayıcıda mevcut ses sistemi
+  const synth = window.speechSynthesis;
+  if (!synth) {
+    setState("idle");
+    if (done) done();
+    return;
+  }
+
+  synth.cancel();
+
+  const u = new SpeechSynthesisUtterance(clean);
+  u.lang = "tr-TR";
+  u.rate = 1.0;
+
+  const v = synth.getVoices().find(
+    v => v.lang && v.lang.toLowerCase().startsWith("tr")
+  );
+
+  if (v) u.voice = v;
+
+  u.onstart = () => setState("talk");
+  u.onend = () => {
+    setState("idle");
+    if (done) done();
+  };
+  u.onerror = () => {
+    setState("idle");
+    if (done) done();
+  };
+
+  synth.speak(u);
+}
+
 
 // ---- Dinleme (ses girişi) ----
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
