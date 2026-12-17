@@ -73,44 +73,6 @@ function speak(text, done) {
   synth.speak(u);
 }
 
-    window.BoruTTS.speak(clean);
-    return;
-  }
-
-  // Normal tarayıcıda mevcut ses sistemi
-  const synth = window.speechSynthesis;
-  if (!synth) {
-    setState("idle");
-    if (done) done();
-    return;
-  }
-
-  synth.cancel();
-
-  const u = new SpeechSynthesisUtterance(clean);
-  u.lang = "tr-TR";
-  u.rate = 1.0;
-
-  const v = synth.getVoices().find(
-    v => v.lang && v.lang.toLowerCase().startsWith("tr")
-  );
-
-  if (v) u.voice = v;
-
-  u.onstart = () => setState("talk");
-  u.onend = () => {
-    setState("idle");
-    if (done) done();
-  };
-  u.onerror = () => {
-    setState("idle");
-    if (done) done();
-  };
-
-  synth.speak(u);
-}
-
-
 // ---- Dinleme (ses girişi) ----
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null, listening = false;
