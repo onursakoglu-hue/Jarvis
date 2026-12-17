@@ -21,6 +21,7 @@ function setState(x) { $("orb").className = x; }
 function say(text, silent) { add(text, "s"); }
 
 // ---- Konuşma (ses çıkışı) ----
+
 function speak(text, done) {
   ozetToken++;
 
